@@ -3,6 +3,7 @@
   font-family: Arial, Helvetica, sans-serif; font-synthesis: none;
 }
 * { box-sizing: border-box; }
+html { background: var(--bg); }
 body { margin: 0; height: 100vh; height: 100dvh; background: var(--bg); color: var(--ink); overflow: hidden; }
 button, input { font: inherit; }
 button { cursor: pointer; }
@@ -35,10 +36,11 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .page-placeholder { position: absolute; inset: 0; display: grid; place-items: center; background: var(--paper); color: var(--muted); font-size: 12px; }
 .page-image[src] ~ .page-placeholder { display: none; }
 .reader-tools, .reader-footer { flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); position: relative; z-index: 50; }
-.reader-tools { border-bottom: 1px solid var(--line); padding: max(5px, env(safe-area-inset-top)) 0 5px; }
+.reader-tools { --tools-padding: 5px; border-bottom: 1px solid var(--line); padding: calc(var(--tools-padding) + env(safe-area-inset-top, 0px)) 0 var(--tools-padding); }
 .reader-footer { border-top: 1px solid var(--line); padding: 5px 0 max(5px, env(safe-area-inset-bottom)); }
 .tools, .pagination { display: flex; align-items: center; justify-content: center; gap: 12px; }
-.button { border: 1px solid var(--line); background: transparent; color: var(--ink); min-height: 44px; padding: 10px 15px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; transition: background .16s, border-color .16s; }
+.button { -webkit-appearance: none; appearance: none; border: 1px solid var(--line); background: transparent; color: var(--ink); min-height: 44px; padding: 10px 15px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; transition: background .16s, border-color .16s; }
+.tools .button { background-color: var(--bg); }
 .button:hover:enabled { background: #e8ece2; border-color: #c3cebf; }
 .icon-only { width: 44px; height: 44px; padding: 10px; }
 .page-form { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 13px; min-width: 90px; }
@@ -64,14 +66,22 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .password-dialog input { width: 100%; border: 1px solid #bccaba; border-radius: 7px; padding: 12px; background: white; }
 .password-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
 @media (max-width: 740px) {
-  .reader-tools { padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
+  .reader-tools { --tools-padding: 4px; }
   .reader-footer { padding-top: 4px; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
   .tools { gap: 8px; }
   .pagination { gap: 10px; }
   .toast { bottom: 68px; }
 }
 @media (max-height: 420px) {
-  .reader-tools { padding-top: max(2px, env(safe-area-inset-top)); padding-bottom: 2px; }
+  .reader-tools { --tools-padding: 2px; }
   .reader-footer { padding-top: 2px; padding-bottom: max(2px, env(safe-area-inset-bottom)); }
+}
+/* Match the touch layout used by the reader, including phone landscape. */
+@media (pointer: coarse) {
+  #fullscreen { display: none; }
+}
+/* Keep toolbar icons clear of the system's top edge in Home Screen apps. */
+@media (display-mode: standalone) {
+  .reader-tools { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
