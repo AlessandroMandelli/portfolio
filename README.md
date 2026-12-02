@@ -1,11 +1,11 @@
-# Sfogliabile — PDF come un libro su GitHub Pages
+# Portfolio — Maria Giovanna Di Bitonto
 
-Un visualizzatore statico con effetto di sfoglio. Include un PDF dimostrativo di 6 pagine, da sostituire con il tuo documento.
+Versione sfogliabile pronta per GitHub Pages. Il portfolio originale è già incluso: 26 pagine in formato orizzontale, senza modifiche al PDF.
 
 ## Pubblicazione: 5 passaggi
 
 1. Estrai questo ZIP sul computer. Apri la cartella estratta.
-2. Sostituisci **documento.pdf** con il tuo PDF, rinominandolo esattamente **documento.pdf** (minuscolo). Il PDF deve avere le pagine nell'ordine di lettura, non imposte per la stampa: una pagina del PDF corrisponde a una pagina del libro.
+2. Il file **portfolio.pdf** è già incluso. Non devi sostituire nulla.
 3. Su GitHub crea un repository pubblico, per esempio **sfogliabile**. Carica **il contenuto** della cartella estratta nella radice del repository, comprese le cartelle **assets** e **vendor**. Non caricare lo ZIP e non mettere tutto dentro un'ulteriore sottocartella. Puoi trascinare file e cartelle nella schermata **Add file → Upload files**. Conferma con **Commit changes**.
 4. Vai in **Settings → Pages**. In **Source** scegli **Deploy from a branch**, poi **main** e **/(root)**. Premi **Save**.
 5. Attendi il completamento della pubblicazione. Il collegamento sarà `https://TUO-USERNAME.github.io/sfogliabile/`. GitHub mostra l'indirizzo effettivo nella stessa pagina delle impostazioni.
@@ -16,9 +16,9 @@ Non occorrono un dominio a pagamento, API, servizi esterni, Node.js o una compil
 
 ## Come cambiare il documento
 
-Sostituisci il file `documento.pdf` nel repository e conferma la modifica. Dopo la nuova pubblicazione il link rimane lo stesso. Se il browser mostra ancora il documento precedente, ricarica la pagina.
+Sostituisci il file `portfolio.pdf` nel repository e conferma la modifica. Dopo la nuova pubblicazione il link rimane lo stesso. Se il browser mostra ancora il documento precedente, ricarica la pagina.
 
-Il pulsante **Apri PDF** permette di provare un PDF dal computer o telefono. Lo legge localmente, non lo carica sul sito e non lo rende disponibile agli altri visitatori. Per cambiare il documento online devi sostituire il PDF nel repository.
+Il lettore mostra il PDF incluso nel sito. Per cambiare il documento online sostituisci `portfolio.pdf` nel repository; il caricamento di altri PDF dall’interfaccia è stato rimosso.
 
 ## Personalizzazione facoltativa
 
@@ -26,10 +26,10 @@ Modifica `config.js`:
 
 ```js
 window.FLIPBOOK_CONFIG = {
-  brand: "SFOGLIABILE",
-  title: "Titolo della pubblicazione",
-  pdf: "./documento.pdf",
-  downloadName: "documento.pdf"
+  brand: "PORTFOLIO",
+  title: "Maria Giovanna Di Bitonto",
+  pdf: "./portfolio.pdf",
+  downloadName: "portfolio.pdf"
 };
 ```
 
@@ -37,15 +37,24 @@ Lascia `title` vuoto per usare il titolo nei metadati del PDF; per un file apert
 
 ## Comandi
 
-- Trascina un angolo della pagina, fai clic o scorri con il dito per sfogliare.
-- Usa i pulsanti con le frecce o i tasti freccia della tastiera.
-- Inserisci un numero nel campo **Pagina** e premi Invio per raggiungerla.
-- **Home** e **Fine/End** raggiungono l'inizio e la fine.
-- **Ingrandisci** apre una vista dettagliata. Usa +/− e scorri; qui le frecce cambiano una pagina alla volta. **Esc** chiude.
-- **Scarica** apre o scarica il PDF originale, secondo le impostazioni del browser.
-- Il pulsante di schermo intero funziona nei browser che lo supportano; su alcuni iPhone è disponibile soltanto la normale vista del browser.
+L'interfaccia contiene il portfolio e due righe di controlli nella parte bassa:
 
-Su schermi ampi si vedono due pagine; sugli schermi stretti una. La prima pagina è la copertina. Le proporzioni del documento sono mantenute, anche per pagine orizzontali; se il PDF ha formati misti, le pagine vengono adattate senza deformarle.
+- Riga superiore: lente con +, lente con −, schermo intero e download, tutti con la sola icona.
+- Riga inferiore: freccia precedente, numero della pagina e totale, freccia successiva.
+
+Il numero di pagina è modificabile: inserisci la pagina desiderata e premi Invio. Si può anche sfogliare con il mouse o con un gesto orizzontale sul telefono. I tasti freccia, Home e Fine/End permettono di spostarsi da tastiera.
+
+Lo zoom agisce direttamente sul libro, senza aprire un'altra finestra. Si va dal 50% al 300%; quando il libro supera lo spazio disponibile puoi scorrere in orizzontale e verticale per leggere i dettagli. Su telefono, quando sei in ingrandimento, scorri per esplorare la pagina e usa le frecce in basso per cambiare pagina. I controlli rimangono disponibili sotto il documento.
+
+Il download restituisce il PDF originale. Lo schermo intero funziona nei browser che lo supportano; su alcuni iPhone è disponibile soltanto la normale vista del browser.
+
+Su schermi ampi si vedono due pagine; sugli schermi stretti una. La prima pagina è la copertina. Le proporzioni del documento sono mantenute.
+
+## Aggiornamento dell'interfaccia
+
+La versione aggiornata rimuove intestazione, caricamento di altri PDF, etichette del tipo di vista, istruzioni, motto e versione visibile. Corregge il posizionamento delle pagine durante l'animazione per impedire che si accodino sotto il libro. Le immagini delle pagine vengono preparate prima dello sfoglio con i pulsanti.
+
+Per aggiornare un sito già pubblicato sostituisci i file e le cartelle con quelli di questo pacchetto. Il PDF è già incluso. Non occorre cambiare il collegamento al sito. Se compare ancora l'interfaccia precedente, ricarica la pagina.
 
 ## Anteprima sul computer
 
@@ -65,7 +74,7 @@ Poi apri `http://localhost:8000`. Su macOS/Linux il comando potrebbe essere `pyt
 | --- | --- |
 | `index.html` | Pagina iniziale |
 | `config.js` | Titolo, marchio e percorso del PDF |
-| `documento.pdf` | Documento pubblicato: sostituiscilo con il tuo |
+| `portfolio.pdf` | Portfolio originale già incluso |
 | `assets/` | Interfaccia, stili e icona |
 | `vendor/` | Librerie incluse e rispettive licenze |
 | `.nojekyll` | Disattiva l'elaborazione Jekyll su GitHub Pages |
@@ -84,6 +93,6 @@ Per il caricamento web su GitHub ogni file deve rispettare il limite del servizi
 
 - [PDF.js](https://github.com/mozilla/pdf.js), `pdfjs-dist` **6.5.438**, Mozilla e collaboratori: licenza Apache 2.0. È inclusa la build legacy per una maggiore compatibilità, con CMap, font, profili colore e decodificatori. Le 168 CMap originali sono raccolte in `vendor/pdfjs/cmaps.bin`, letto da `assets/binary-data.js`, per ridurre il numero di file da caricare. Vedi `vendor/pdfjs/LICENSE`, `vendor/pdfjs/CMAPS-LICENSE` e le licenze nelle sottocartelle.
 - [StPageFlip](https://github.com/Nodlik/StPageFlip), `page-flip` **2.0.7**, Nodlik: licenza MIT. Vedi `vendor/PAGE-FLIP-LICENSE.txt`.
-- Interfaccia e documento dimostrativo: licenza MIT, vedi `LICENSE`.
+- Interfaccia del visualizzatore: licenza MIT, vedi `LICENSE`. Il PDF del portfolio conserva i diritti della propria autrice e non rientra nella licenza del codice.
 
 Guida ufficiale GitHub Pages: https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site
