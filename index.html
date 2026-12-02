@@ -7,10 +7,10 @@
   <meta name="description" content="Il portfolio di Maria Giovanna Di Bitonto, da sfogliare online.">
   <title>Maria Giovanna Di Bitonto · Portfolio</title>
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./assets/style.css?v=3">
-  <script src="./config.js?v=3"></script>
+  <link rel="stylesheet" href="./assets/style.css?v=4">
+  <script src="./config.js?v=4"></script>
   <script src="./vendor/page-flip.browser.js" defer></script>
-  <script type="module" src="./assets/app.js?v=3"></script>
+  <script type="module" src="./assets/app.js?v=4"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -23,18 +23,21 @@
     <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6M7 10h6"/></symbol>
   </defs></svg>
   <main class="reader" aria-label="Portfolio sfogliabile">
-    <section id="stage" class="stage" aria-label="Pagine del portfolio" aria-busy="true">
-      <div id="book-mount"></div>
-      <div id="loading" class="message-panel" role="status"><div class="spinner"></div><p id="loading-text">Apertura del documento…</p></div>
-      <div id="error" class="message-panel" role="alert" hidden><svg class="error-icon"><use href="#i-book"/></svg><h1>Documento non disponibile</h1><p id="error-text"></p><button id="retry" class="button">Riprova</button></div>
-    </section>
-    <footer class="reader-footer">
+    <div class="reader-tools">
       <nav class="tools" aria-label="Zoom e documento">
         <button id="zoom-in" class="button icon-only" disabled title="Ingrandisci" aria-label="Ingrandisci"><svg aria-hidden="true"><use href="#i-zoom-in"/></svg></button>
         <button id="zoom-out" class="button icon-only" disabled title="Riduci" aria-label="Riduci"><svg aria-hidden="true"><use href="#i-zoom-out"/></svg></button>
         <button id="fullscreen" class="button icon-only" title="Schermo intero" aria-label="Schermo intero" aria-pressed="false"><svg aria-hidden="true"><use href="#i-full"/></svg></button>
         <button id="download" class="button icon-only" disabled title="Scarica il PDF" aria-label="Scarica il PDF"><svg aria-hidden="true"><use href="#i-download"/></svg></button>
       </nav>
+    </div>
+    <section id="stage" class="stage" aria-label="Pagine del portfolio" aria-busy="true">
+      <div id="book-mount"></div>
+      <div id="loading" class="message-panel" role="status"><div class="spinner"></div><p id="loading-text">Apertura del documento…</p></div>
+      <div id="error" class="message-panel" role="alert" hidden><svg class="error-icon"><use href="#i-book"/></svg><h1>Documento non disponibile</h1><p id="error-text"></p><button id="retry" class="button">Riprova</button></div>
+    </section>
+    <footer class="reader-footer">
+
       <nav class="pagination" aria-label="Navigazione tra le pagine">
         <button id="previous" class="button icon-only" disabled title="Pagina precedente" aria-label="Pagina precedente"><svg aria-hidden="true"><use href="#i-left"/></svg></button>
         <form id="page-form" class="page-form"><input id="page" type="number" inputmode="numeric" min="1" step="1" value="1" disabled aria-label="Vai alla pagina"><span id="total">/ —</span></form>
