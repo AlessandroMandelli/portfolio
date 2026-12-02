@@ -2,7 +2,7 @@
 import { LocalBinaryDataFactory } from './binary-data.js';
 const $ = id => document.getElementById(id);
 const config = { brand: 'PORTFOLIO', title: '', pdf: './portfolio.pdf', downloadName: 'portfolio.pdf', ...window.FLIPBOOK_CONFIG };
-const ui = Object.fromEntries(['stage','book-mount','loading','loading-text','error','error-text','retry','download','fullscreen','previous','next','page','page-form','total','announcement','zoom-out','zoom-in','password-dialog','password','password-form','password-message','password-cancel'].map(id => [id, $(id)]));
+const ui = Object.fromEntries(['stage','book-mount','loading','loading-text','error','error-text','retry','download','fullscreen','exit-fullscreen','previous','next','page','page-form','total','announcement','zoom-out','zoom-in','password-dialog','password','password-form','password-message','password-cancel'].map(id => [id, $(id)]));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touchReader = matchMedia('(pointer: coarse)').matches;
 let pdfjs, pdf, loadingTask, book, bookHost, bookSurface, generation = 0, current = 1, total = 0;
@@ -11,6 +11,7 @@ let desired = [], imageCache = new Map(), imageWidths = new Map(), pendingRender
 let activeTasks = new Set(), pinnedPages = new Set(), deferredURLs = new Set();
 let resizeTimer, lastGeometry = '', needsReflow = false, passwordReply, gesture = null, toastTimer;
 let centerFrame = 0, centerContext = null, gestureFrame = 0;
+let immersive = false;
 const MIN_ZOOM = 0.5, MAX_ZOOM = 3;
 
 function toast(message) {
@@ -70,14 +71,23 @@ function makeSheet(number) {
   const links = document.createElement('div');
   links.className = 'page-links';
   for (const link of config.links || []) {
-    if (link.page !== number || !link.href || !Array.isArray(link.rect)) continue;
-    let url;
-    try { url = new URL(link.href); } catch { continue; }
-    if (!['https:', 'http:', 'mailto:', 'tel:'].includes(url.protocol)) continue;
+    if (link.page !== number || !Array.isArray(link.rect)) continue;
+    const internal = Number.isInteger(link.targetPage) && link.targetPage >= 1 && link.targetPage <= total;
+    let url = null;
+    if (!internal) {
+      try { url = new URL(link.href); } catch { continue; }
+      if (!['https:', 'http:', 'mailto:', 'tel:'].includes(url.protocol)) continue;
+    }
     const anchor = document.createElement('a');
-    anchor.className = 'page-link'; anchor.href = url.href; anchor.draggable = false;
+    anchor.className = 'page-link'; anchor.href = internal ? `#pagina=${link.targetPage}` : url.href; anchor.draggable = false;
     anchor.setAttribute('aria-label', link.label); anchor.title = link.label;
-    if (['https:', 'http:'].includes(url.protocol)) { anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; }
+    if (internal) {
+      anchor.dataset.targetPage = link.targetPage;
+      anchor.addEventListener('click', event => {
+        event.preventDefault(); event.stopPropagation();
+        goTo(link.targetPage, false);
+      });
+    } else if (['https:', 'http:'].includes(url.protocol)) { anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; }
     const [x, y, w, h] = link.rect;
     Object.assign(anchor.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
     links.append(anchor);
@@ -91,6 +101,39 @@ function centerOffset(page) {
   return total % 2 === 0 && page === total ? pageWidth / 2 : 0;
 }
 function applyCenter(offset) { if (bookHost) bookHost.style.transform = `translate3d(${offset}px,0,0)`; }
+function installCoverBoundary(engine) {
+  const renderer = engine.getRender();
+  const voidArea = document.createElement('div');
+  voidArea.className = 'book-boundary-void';
+  voidArea.setAttribute('aria-hidden', 'true');
+  voidArea.hidden = true;
+  engine.getUI().getDistElement().append(voidArea);
+  const drawBottom = renderer.drawBottomPage.bind(renderer);
+  renderer.drawBottomPage = () => {
+    voidArea.hidden = true;
+    const calc = engine.getFlipController().getCalculation();
+    const page = renderer.flippingPage;
+    const isCover = page === engine.getPage(0) || page === engine.getPage(total - 1);
+    // At either end, StPageFlip uses the same cover for the folding page and
+    // the page revealed beneath it. The revealed area must instead be empty,
+    // otherwise the old facing page remains visible until the turn ends.
+    if (engine.getOrientation() !== 'landscape' || !calc || !page || !isCover || page !== renderer.bottomPage) {
+      drawBottom();
+      return;
+    }
+    const rect = engine.getBoundsRect(), backward = calc.getDirection() === 1;
+    const points = calc.getBottomClipArea().filter(Boolean);
+    if (points.length < 3) return;
+    const polygon = points.map(p => `${backward ? rect.pageWidth - p.x : p.x}px ${p.y}px`).join(',');
+    Object.assign(voidArea.style, {
+      left: `${rect.left + (backward ? 0 : rect.pageWidth)}px`, top: `${rect.top}px`,
+      width: `${rect.pageWidth}px`, height: `${rect.height}px`,
+      zIndex: String(engine.getSettings().startZIndex + 3),
+      clipPath: `polygon(${polygon})`, webkitClipPath: `polygon(${polygon})`
+    });
+    voidArea.hidden = false;
+  };
+}
 function followTurn() {
   if (!book || !bookHost || !isTurning()) { centerFrame = 0; return; }
   const calc = book.getFlipController().getCalculation();
@@ -170,7 +213,7 @@ function buildBook(force = false, focus = null) {
       maxShadowOpacity: 0, drawShadow: false,
       flippingTime: reducedMotion ? 1 : 700,
       mobileScrollSupport: false, swipeDistance: 28, useMouseEvents: !touchReader,
-      showPageCorners: false, disableFlipByClick: false
+      showPageCorners: !touchReader && !reducedMotion, disableFlipByClick: false
     });
     book.on('flip', updateState);
     book.on('init', updateState);
@@ -196,6 +239,7 @@ function buildBook(force = false, focus = null) {
     book.loadFromHTML(Array.from({ length: total }, (_, i) => makeSheet(i + 1)));
     // Keep the cover flexible like the inner pages: no rigid-card rotation.
     for (let i = 0; i < total; i++) book.getPage(i).setDensity('soft');
+    installCoverBoundary(book);
     updateState();
   }
   ui.stage.scrollLeft = Math.max(0, (mountWidth - ui.stage.clientWidth) / 2);
@@ -348,7 +392,13 @@ async function goTo(number, animated = true) {
       engine.getSettings().flippingTime = coverTurn ? 950 : 700;
       engine.flip(number - 1, 'bottom');
     }
-    else { engine.turnToPage(number - 1); updateState(); }
+    else {
+      engine.turnToPage(number - 1);
+      // Contents links and direct page jumps must update the visible sheets
+      // before controls become available for the next navigation action.
+      engine.getRender().drawFrame();
+      updateState();
+    }
   } catch (error) {
     if (token === generation) { console.error(error); toast('Impossibile aprire questa pagina. Puoi scaricare il PDF originale.'); }
   } finally {
@@ -378,18 +428,49 @@ ui.download.addEventListener('click', () => {
   anchor.href = new URL(config.pdf, document.baseURI).href; anchor.download = config.downloadName || 'portfolio.pdf';
   anchor.target = '_blank'; anchor.rel = 'noopener'; document.body.append(anchor); anchor.click(); anchor.remove();
 });
-ui.fullscreen.addEventListener('click', async () => {
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-    else toast('Per una vista più ampia, ruota il dispositivo in orizzontale.');
-  } catch { toast('Lo schermo intero non è disponibile in questo browser.'); }
-});
-document.addEventListener('fullscreenchange', () => {
-  const label = document.fullscreenElement ? 'Esci da schermo intero' : 'Schermo intero';
+function nativeFullscreenElement() { return document.fullscreenElement || document.webkitFullscreenElement; }
+function syncFullscreenControls() {
+  const active = immersive || !!nativeFullscreenElement();
+  const label = active ? 'Esci da schermo intero' : 'Schermo intero';
   ui.fullscreen.setAttribute('aria-label', label); ui.fullscreen.title = label;
-  ui.fullscreen.setAttribute('aria-pressed', document.fullscreenElement ? 'true' : 'false');
-});
+  ui.fullscreen.setAttribute('aria-pressed', active ? 'true' : 'false');
+}
+function setImmersive(active) {
+  immersive = active;
+  document.body.classList.toggle('reader-immersive', active);
+  ui['exit-fullscreen'].hidden = !active;
+  syncFullscreenControls();
+  requestAnimationFrame(() => {
+    buildBook(true);
+    (active ? ui['exit-fullscreen'] : ui.fullscreen).focus({ preventScroll: true });
+  });
+}
+async function toggleFullscreen() {
+  if (immersive) { setImmersive(false); return; }
+  if (nativeFullscreenElement()) {
+    try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { /* The browser also provides its own fullscreen exit. */ }
+    syncFullscreenControls();
+    return;
+  }
+  try {
+    const root = document.documentElement;
+    if (root.requestFullscreen && document.fullscreenEnabled !== false) {
+      await root.requestFullscreen({ navigationUI: 'hide' });
+      syncFullscreenControls();
+      return;
+    }
+    if (root.webkitRequestFullscreen) {
+      await root.webkitRequestFullscreen();
+      syncFullscreenControls();
+      return;
+    }
+  } catch { /* iPhone and restricted browser contexts use the immersive view. */ }
+  setImmersive(true);
+}
+ui.fullscreen.addEventListener('click', toggleFullscreen);
+ui['exit-fullscreen'].addEventListener('click', () => setImmersive(false));
+document.addEventListener('fullscreenchange', syncFullscreenControls);
+document.addEventListener('webkitfullscreenchange', syncFullscreenControls);
 function midpoint(touches) {
   return { x: (touches[0].clientX + touches[1].clientX) / 2, y: (touches[0].clientY + touches[1].clientY) / 2 };
 }
@@ -504,6 +585,7 @@ function cancelPassword() {
 ui['password-cancel'].addEventListener('click', cancelPassword);
 ui['password-dialog'].addEventListener('cancel', event => { event.preventDefault(); cancelPassword(); });
 document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && immersive) { event.preventDefault(); setImmersive(false); return; }
   if (!ready || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || ui['password-dialog'].open || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === 'ArrowLeft') { event.preventDefault(); previous(); }
   if (event.key === 'ArrowRight') { event.preventDefault(); next(); }

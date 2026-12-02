@@ -21,6 +21,10 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
    their inline styles. position:relative here causes pages to flash below. */
 .book .page-sheet { position: absolute; background: var(--paper); overflow: hidden; border: 1px solid #d5d8ca; box-shadow: none; }
 .book.single .page-sheet { display: block; inset: 0; width: 100%; height: 100%; }
+.book-boundary-void { position: absolute; background: var(--bg); pointer-events: none; }
+.reader-immersive .reader { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh; z-index: 1000; background: var(--bg); }
+.reader-immersive .reader-tools, .reader-immersive .reader-footer { display: none; }
+.immersive-exit { position: fixed; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); z-index: 1001; background: var(--bg); }
 .page-links { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .page-link { position: absolute; display: block; pointer-events: auto; border-radius: 2px; -webkit-user-drag: none; }
 .page-link:hover { background: #244c4312; outline: 1px solid #244c4344; }
