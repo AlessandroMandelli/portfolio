@@ -515,37 +515,114 @@ function finishPinch() {
   ui.announcement.textContent = `Zoom ${Math.round(zoomScale * 100)} per cento`;
 }
 function startOneFinger(touch, target, suppressTap = false) {
+  const rect = bookSurface.getBoundingClientRect();
   gesture = {
     type: zoomScale > 1.01 ? 'pan' : 'swipe', x: touch.clientX, y: touch.clientY,
     scrollLeft: ui.stage.scrollLeft, scrollTop: ui.stage.scrollTop,
-    time: performance.now(), moved: false, target, suppressTap
+    time: performance.now(), moved: false, target, suppressTap, dx: 0, dy: 0,
+    onPage: touch.clientX >= rect.left && touch.clientX <= rect.right && touch.clientY >= rect.top && touch.clientY <= rect.bottom
   };
 }
+function dragPoint(g) {
+  const bounds = g.engine.getBoundsRect(), gutter = bounds.left + bounds.pageWidth;
+  const travel = Math.max(0, Math.min(bounds.pageWidth, g.direction === 0 ? -g.dx : g.dx));
+  // A phone displays half of the two-page fold geometry. Map a screen-width
+  // drag onto the complete turn, including backwards drags from the left edge.
+  const distance = travel * (slots === 1 ? 2 : 1);
+  return {
+    x: gutter + (g.direction === 0 ? bounds.pageWidth - distance : slots === 1 ? travel : -bounds.pageWidth + distance),
+    y: bounds.top + Math.max(1, Math.min(bounds.height - 1, (g.corner === 'top' ? bounds.height * .12 : bounds.height * .88) + g.dy))
+  };
+}
+function resetPageDrag(g) {
+  if (g?.engine === book && g.type === 'fold') {
+    const controller = book.getFlipController(), renderer = book.getRender();
+    renderer.setBottomPage(null); renderer.setFlippingPage(null); renderer.clearShadow();
+    controller.reset(); controller.setState('read'); renderer.drawFrame();
+    bookHost.classList.remove('is-turning');
+  }
+  if (gesture === g) gesture = null;
+  pinnedPages.clear();
+}
+function finishPageDrag(g) {
+  if (g.engine !== book || g.type !== 'fold') return;
+  const controller = book.getFlipController(), calc = controller.getCalculation();
+  if (!calc) { resetPageDrag(g); setControls(); return; }
+  controller.fold(dragPoint(g));
+  const travel = Math.max(0, g.direction === 0 ? -g.dx : g.dx);
+  const velocity = travel / Math.max(1, performance.now() - g.time);
+  const complete = travel >= pageWidth * .28 || (travel >= 35 && velocity >= .45);
+  const bounds = book.getBoundsRect();
+  gesture = null;
+  controller.setState('flipping');
+  controller.animateFlippingTo(calc.getPosition(), {
+    x: complete ? -bounds.pageWidth : bounds.pageWidth,
+    y: g.corner === 'top' ? 0 : bounds.height
+  }, complete);
+  setControls();
+}
+async function beginPageDrag(g) {
+  g.direction = g.dx < 0 ? 0 : 1;
+  const target = g.direction === 0 ? (current === 1 && slots === 2 ? 2 : current + slots) : (current === 2 && slots === 2 ? 1 : current - slots);
+  if (target < 1 || target > total) { g.type = 'blocked'; return; }
+  g.type = 'drag-loading'; g.engine = book;
+  const rect = bookSurface.getBoundingClientRect();
+  g.corner = g.y < rect.top + rect.height / 2 ? 'top' : 'bottom';
+  const pages = [...new Set([...spreadForPage(current), ...spreadForPage(target)])];
+  pinnedPages = new Set(pages); setControls();
+  try {
+    await Promise.all(pages.map(n => ensurePage(n)));
+    if (gesture !== g || g.engine !== book || !ready) return;
+    // Install decoded images before the folding renderer starts. Rendering
+    // may finish during a gesture, when normal image synchronization is paused.
+    for (const n of pages) putImage(n, imageCache.get(n));
+    const bounds = book.getBoundsRect(), gutter = bounds.left + bounds.pageWidth;
+    const controller = book.getFlipController();
+    if (!controller.start({ x: gutter + (g.direction === 0 ? bounds.pageWidth - 1 : slots === 1 ? 1 : -bounds.pageWidth + 1), y: bounds.top + (g.corner === 'top' ? 1 : bounds.height - 1) })) {
+      resetPageDrag(g); setControls(); return;
+    }
+    g.type = 'fold'; controller.fold(dragPoint(g));
+    if (g.released) finishPageDrag(g);
+  } catch (error) {
+    if (gesture !== g || g.engine !== book) return;
+    resetPageDrag(g); setControls();
+    toast('Impossibile preparare la pagina. Riprova a sfogliare.');
+  }
+}
 ui.stage.addEventListener('touchstart', event => {
-  if (!ready || !book || navigating || isTurning()) { gesture = null; return; }
+  if (!ready || !book || navigating || (isTurning() && gesture?.type !== 'fold')) return;
   if (event.touches.length >= 2) {
     if (event.cancelable) event.preventDefault();
+    if (gesture?.type === 'fold' || gesture?.type === 'drag-loading') resetPageDrag(gesture);
     if (gesture?.type !== 'pinch') beginPinch(event.touches);
   } else if (event.touches.length === 1) {
     startOneFinger(event.touches[0], event.target);
   }
 }, { passive: false });
 ui.stage.addEventListener('touchmove', event => {
-  if (!gesture || !ready || isTurning()) return;
+  if (!gesture || !ready || (isTurning() && gesture.type !== 'fold')) return;
   if (event.touches.length >= 2) {
     if (event.cancelable) event.preventDefault();
-    if (gesture.type !== 'pinch') beginPinch(event.touches);
+    if (gesture.type === 'fold' || gesture.type === 'drag-loading') resetPageDrag(gesture);
+    if (gesture?.type !== 'pinch') beginPinch(event.touches);
     gesture.scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, gesture.startScale * distance(event.touches) / gesture.distance));
     gesture.mid = midpoint(event.touches);
     if (!gestureFrame) gestureFrame = requestAnimationFrame(previewPinch);
   } else if (event.touches.length === 1 && gesture.type !== 'pinch') {
     const dx = event.touches[0].clientX - gesture.x, dy = event.touches[0].clientY - gesture.y;
+    gesture.dx = dx; gesture.dy = dy;
     if (Math.hypot(dx, dy) > 5) gesture.moved = true;
     if (gesture.type === 'pan') {
       if (event.cancelable) event.preventDefault();
       ui.stage.scrollLeft = gesture.scrollLeft - dx;
       ui.stage.scrollTop = gesture.scrollTop - dy;
-    } else if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10 && event.cancelable) event.preventDefault();
+    } else if (gesture.type === 'fold' || gesture.type === 'drag-loading') {
+      if (event.cancelable) event.preventDefault();
+      if (gesture.type === 'fold') gesture.engine.getFlipController().fold(dragPoint(gesture));
+    } else if (Math.abs(dx) > Math.abs(dy) * 1.15 && Math.abs(dx) > 10) {
+      if (event.cancelable) event.preventDefault();
+      if (gesture.type === 'swipe' && gesture.onPage && !gesture.suppressTap && !reducedMotion) beginPageDrag(gesture);
+    }
   }
 }, { passive: false });
 ui.stage.addEventListener('touchend', event => {
@@ -558,11 +635,21 @@ ui.stage.addEventListener('touchend', event => {
     return;
   }
   if (event.touches.length) return;
+  if (gesture.type === 'fold' || gesture.type === 'drag-loading') {
+    if (event.cancelable) event.preventDefault();
+    if (event.changedTouches.length) {
+      gesture.dx = event.changedTouches[0].clientX - gesture.x;
+      gesture.dy = event.changedTouches[0].clientY - gesture.y;
+    }
+    gesture.released = true;
+    if (gesture.type === 'fold') finishPageDrag(gesture);
+    return;
+  }
   const g = gesture; gesture = null;
   if (!event.changedTouches.length || !ready || isTurning()) { setControls(); return; }
   const touch = event.changedTouches[0], dx = touch.clientX - g.x, dy = touch.clientY - g.y;
   const linked = g.target?.closest?.('a.page-link');
-  if (g.type === 'pan' || g.suppressTap) {
+  if (g.type === 'pan' || g.type === 'blocked' || g.suppressTap) {
     if ((g.moved || g.suppressTap) && event.cancelable) event.preventDefault();
   } else if (performance.now() - g.time < 1800) {
     if (Math.abs(dx) > Math.max(35, pageWidth * 0.12) && Math.abs(dy) < Math.abs(dx) * 0.7) {
@@ -576,6 +663,7 @@ ui.stage.addEventListener('touchend', event => {
   syncImages(); pumpImages(); setControls();
 }, { passive: false });
 ui.stage.addEventListener('touchcancel', () => {
+  if (gesture?.type === 'fold' || gesture?.type === 'drag-loading') resetPageDrag(gesture);
   cancelAnimationFrame(gestureFrame); gestureFrame = 0; gesture = null;
   if (bookSurface) { bookSurface.style.transform = ''; bookSurface.style.willChange = ''; }
   ui.stage.classList.remove('is-gesturing');
@@ -601,6 +689,15 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Home') { event.preventDefault(); goTo(1, false); }
   if (event.key === 'End') { event.preventDefault(); goTo(total, false); }
 });
+// A full-width fixed toolbar gives iOS an opaque top-edge colour to sample.
+// Reserve its measured height, including the Home Screen safe area, so it
+// never covers the book and changes of orientation remain automatic.
+const toolbar = document.querySelector('.reader-tools');
+function measureToolbar() {
+  document.documentElement.style.setProperty('--tools-height', `${toolbar.getBoundingClientRect().height}px`);
+}
+measureToolbar();
+new ResizeObserver(measureToolbar).observe(toolbar);
 new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => buildBook(), 180); }).observe(ui.stage);
 window.addEventListener('hashchange', () => {
   const n = Number(new URLSearchParams(location.hash.slice(1)).get('pagina')); if (ready && n) goTo(n, false);

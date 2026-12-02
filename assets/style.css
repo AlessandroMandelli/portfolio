@@ -12,7 +12,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
 [hidden] { display: none !important; }
-.reader { width: 100%; height: 100%; margin: auto; padding: 0 max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left)); display: flex; flex-direction: column; }
+.reader { width: 100%; height: 100%; margin: auto; padding: var(--tools-height, 55px) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left)); display: flex; flex-direction: column; }
 .stage { position: relative; flex: 1; min-height: 0; min-width: 0; isolation: isolate; overflow: auto; overscroll-behavior: contain; touch-action: none; scrollbar-width: thin; scrollbar-color: #b7c4b8 transparent; }
 .stage.is-gesturing { overflow: hidden; }
 #book-mount { position: relative; display: grid; place-items: center; min-width: 100%; min-height: 100%; }
@@ -23,7 +23,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .book .page-sheet { position: absolute; background: var(--paper); overflow: hidden; border: 1px solid #d5d8ca; box-shadow: none; }
 .book.single .page-sheet { display: block; inset: 0; width: 100%; height: 100%; }
 .book-boundary-void { position: absolute; background: var(--bg); pointer-events: none; }
-.reader-immersive .reader { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh; z-index: 1000; background: var(--bg); }
+.reader-immersive .reader { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh; padding-top: 0; z-index: 1000; background: var(--bg); }
 .reader-immersive .reader-tools, .reader-immersive .reader-footer { display: none; }
 .immersive-exit { position: fixed; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); z-index: 1001; background: var(--bg); }
 .page-links { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
@@ -36,7 +36,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .page-placeholder { position: absolute; inset: 0; display: grid; place-items: center; background: var(--paper); color: var(--muted); font-size: 12px; }
 .page-image[src] ~ .page-placeholder { display: none; }
 .reader-tools, .reader-footer { flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); position: relative; z-index: 50; }
-.reader-tools { --tools-padding: 5px; border-bottom: 1px solid var(--line); padding: calc(var(--tools-padding) + env(safe-area-inset-top, 0px)) 0 var(--tools-padding); }
+.reader-tools { --tools-padding: 5px; position: fixed; top: 0; left: 0; right: 0; border-bottom: 1px solid var(--line); padding: calc(var(--tools-padding) + env(safe-area-inset-top, 0px)) max(4px, env(safe-area-inset-right)) var(--tools-padding) max(4px, env(safe-area-inset-left)); }
 .reader-footer { border-top: 1px solid var(--line); padding: 5px 0 max(5px, env(safe-area-inset-bottom)); }
 .tools, .pagination { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .button { -webkit-appearance: none; appearance: none; border: 1px solid var(--line); background: transparent; color: var(--ink); min-height: 44px; padding: 10px 15px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; transition: background .16s, border-color .16s; }
