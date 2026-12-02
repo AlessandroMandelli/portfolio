@@ -134,9 +134,8 @@ function buildBook(force = false, focus = null) {
   if (isTurning() || gesture) { needsReflow = true; return; }
   const width = Math.max(80, ui.stage.clientWidth - 8);
   const height = Math.max(50, ui.stage.clientHeight - 8);
-  const singleWidth = Math.min(width, height / ratio);
-  const spreadWidth = Math.min(width / 2, height / ratio);
-  const nextSlots = !touchReader && width >= 900 && total > 1 && 2 * spreadWidth ** 2 > singleWidth ** 2 * 1.05 ? 2 : 1;
+  // Keep the book layout: a single cover followed by facing pages on desktop.
+  const nextSlots = !touchReader && total > 1 ? 2 : 1;
   const pw = Math.max(25, Math.floor(Math.min(width / nextSlots, height / ratio) * zoomScale));
   const ph = Math.round(pw * ratio);
   const geometry = `${pw}/${ph}/${nextSlots}`;
@@ -344,7 +343,11 @@ async function goTo(number, animated = true) {
     await Promise.allSettled([...pendingRenders.values()]);
     if (engine !== book || token !== generation) return;
     syncImages();
-    if (animated && !reducedMotion) engine.flip(number - 1, 'bottom');
+    if (animated && !reducedMotion) {
+      const coverTurn = current === 1 || current === total || number === 1 || number === total;
+      engine.getSettings().flippingTime = coverTurn ? 950 : 700;
+      engine.flip(number - 1, 'bottom');
+    }
     else { engine.turnToPage(number - 1); updateState(); }
   } catch (error) {
     if (token === generation) { console.error(error); toast('Impossibile aprire questa pagina. Puoi scaricare il PDF originale.'); }
