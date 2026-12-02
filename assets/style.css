@@ -66,7 +66,8 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 @media (max-width: 740px) {
   .reader-tools { padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
   .reader-footer { padding-top: 4px; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
-  .tools, .pagination { gap: 10px; }
+  .tools { gap: 8px; }
+  .pagination { gap: 10px; }
   .toast { bottom: 68px; }
 }
 @media (max-height: 420px) {

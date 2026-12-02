@@ -2,7 +2,7 @@
 import { LocalBinaryDataFactory } from './binary-data.js';
 const $ = id => document.getElementById(id);
 const config = { brand: 'PORTFOLIO', title: '', pdf: './portfolio.pdf', downloadName: 'portfolio.pdf', ...window.FLIPBOOK_CONFIG };
-const ui = Object.fromEntries(['stage','book-mount','loading','loading-text','error','error-text','retry','download','fullscreen','exit-fullscreen','previous','next','page','page-form','total','announcement','zoom-out','zoom-in','password-dialog','password','password-form','password-message','password-cancel'].map(id => [id, $(id)]));
+const ui = Object.fromEntries(['stage','book-mount','loading','loading-text','error','error-text','retry','home','contents','download','fullscreen','exit-fullscreen','previous','next','page','page-form','total','announcement','zoom-out','zoom-in','password-dialog','password','password-form','password-message','password-cancel'].map(id => [id, $(id)]));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touchReader = matchMedia('(pointer: coarse)').matches;
 let pdfjs, pdf, loadingTask, book, bookHost, bookSurface, generation = 0, current = 1, total = 0;
@@ -13,6 +13,7 @@ let resizeTimer, lastGeometry = '', needsReflow = false, passwordReply, gesture 
 let centerFrame = 0, centerContext = null, gestureFrame = 0;
 let immersive = false;
 const MIN_ZOOM = 0.5, MAX_ZOOM = 3;
+const TURN_DURATION = reducedMotion ? 1 : 700;
 
 function toast(message) {
   $('toast').textContent = message;
@@ -28,6 +29,8 @@ function spreadForPage(number) {
 function isTurning() { return !!book && book.getState() !== 'read'; }
 function setControls() {
   const locked = !ready || navigating || isTurning() || !!gesture;
+  ui.home.disabled = locked;
+  ui.contents.disabled = locked || total < 2;
   ui.download.disabled = !ready;
   ui['zoom-in'].disabled = locked || zoomScale >= MAX_ZOOM;
   ui['zoom-out'].disabled = locked || zoomScale <= MIN_ZOOM;
@@ -85,7 +88,7 @@ function makeSheet(number) {
       anchor.dataset.targetPage = link.targetPage;
       anchor.addEventListener('click', event => {
         event.preventDefault(); event.stopPropagation();
-        goTo(link.targetPage, false);
+        goTo(link.targetPage);
       });
     } else if (['https:', 'http:'].includes(url.protocol)) { anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; }
     const [x, y, w, h] = link.rect;
@@ -211,7 +214,7 @@ function buildBook(force = false, focus = null) {
       width: pw, height: ph, size: 'fixed', autoSize: false,
       usePortrait: true, showCover: true, startPage: Math.max(0, current - 1),
       maxShadowOpacity: 0, drawShadow: false,
-      flippingTime: reducedMotion ? 1 : 700,
+      flippingTime: TURN_DURATION,
       mobileScrollSupport: false, swipeDistance: 28, useMouseEvents: !touchReader,
       showPageCorners: !touchReader && !reducedMotion, disableFlipByClick: false
     });
@@ -379,6 +382,8 @@ async function loadDocument(initialPage = 1) {
 async function goTo(number, animated = true) {
   if (!ready || !book || navigating || isTurning() || gesture) return;
   number = Math.max(1, Math.min(total, Math.trunc(Number(number)) || 1));
+  const destination = spreadForPage(number)[0];
+  if (destination === current) { ui.page.value = current; return; }
   const engine = book, token = generation;
   navigating = true; pinnedPages = new Set(spreadForPage(number)); setControls();
   try {
@@ -388,8 +393,10 @@ async function goTo(number, animated = true) {
     if (engine !== book || token !== generation) return;
     syncImages();
     if (animated && !reducedMotion) {
-      const coverTurn = current === 1 || current === total || number === 1 || number === total;
-      engine.getSettings().flippingTime = coverTurn ? 950 : 700;
+      engine.getSettings().flippingTime = TURN_DURATION;
+      // Distant animated jumps (Contents / Home) must center on the actual
+      // destination, not on the adjacent spread inferred by a normal turn.
+      centerContext = { from: centerOffset(current), to: centerOffset(destination) };
       engine.flip(number - 1, 'bottom');
     }
     else {
@@ -402,7 +409,7 @@ async function goTo(number, animated = true) {
   } catch (error) {
     if (token === generation) { console.error(error); toast('Impossibile aprire questa pagina. Puoi scaricare il PDF originale.'); }
   } finally {
-    if (engine === book && !isTurning()) { navigating = false; pinnedPages.clear(); setControls(); }
+    if (engine === book && !isTurning()) { centerContext = null; navigating = false; pinnedPages.clear(); setControls(); }
   }
 }
 function previous() { if (!ui.previous.disabled) goTo(current === 2 && slots === 2 ? 1 : current - slots); }
@@ -417,6 +424,8 @@ function zoomBy(delta) {
   ui.announcement.textContent = `Zoom ${Math.round(zoomScale * 100)} per cento`;
 }
 ui.retry.addEventListener('click', () => loadDocument());
+ui.home.addEventListener('click', () => goTo(1));
+ui.contents.addEventListener('click', () => goTo(2));
 ui.previous.addEventListener('click', previous); ui.next.addEventListener('click', next);
 ui['zoom-in'].addEventListener('click', () => zoomBy(0.25));
 ui['zoom-out'].addEventListener('click', () => zoomBy(-0.25));
