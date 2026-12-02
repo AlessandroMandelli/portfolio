@@ -11,20 +11,26 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
 [hidden] { display: none !important; }
-.reader { width: 100%; max-width: 1600px; height: 100%; margin: auto; padding: 0 24px; display: flex; flex-direction: column; }
-.stage { position: relative; flex: 1; min-height: 0; min-width: 0; isolation: isolate; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #b7c4b8 transparent; }
+.reader { width: 100%; height: 100%; margin: auto; padding: 0 max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left)); display: flex; flex-direction: column; }
+.stage { position: relative; flex: 1; min-height: 0; min-width: 0; isolation: isolate; overflow: auto; overscroll-behavior: contain; touch-action: none; scrollbar-width: thin; scrollbar-color: #b7c4b8 transparent; }
+.stage.is-gesturing { overflow: hidden; }
 #book-mount { position: relative; display: grid; place-items: center; min-width: 100%; min-height: 100%; }
-.book { position: relative; flex-shrink: 0; isolation: isolate; transition: transform .3s ease; }
-.book.reflow { transition: none; }
+.book-surface { position: relative; transform-origin: 0 0; }
+.book { position: relative; flex-shrink: 0; isolation: isolate; }
 /* Animated pages must stay out of document flow when StPageFlip replaces
    their inline styles. position:relative here causes pages to flash below. */
-.book .page-sheet { position: absolute; background: var(--paper); overflow: hidden; border: 1px solid #d5d8ca; box-shadow: 0 5px 16px #21392b15; }
+.book .page-sheet { position: absolute; background: var(--paper); overflow: hidden; border: 1px solid #d5d8ca; box-shadow: none; }
 .book.single .page-sheet { display: block; inset: 0; width: 100%; height: 100%; }
+.page-links { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.page-link { position: absolute; display: block; pointer-events: auto; border-radius: 2px; -webkit-user-drag: none; }
+.page-link:hover { background: #244c4312; outline: 1px solid #244c4344; }
+.book.is-turning .page-link, .stage.is-gesturing .page-link { pointer-events: none; }
+.stf__outerShadow, .stf__innerShadow, .stf__hardShadow, .stf__hardInnerShadow { display: none !important; }
 .page-image { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; background: white; z-index: 1; user-select: none; -webkit-user-drag: none; }
 .page-image:not([src]) { display: none; }
 .page-placeholder { position: absolute; inset: 0; display: grid; place-items: center; background: var(--paper); color: var(--muted); font-size: 12px; }
 .page-image[src] ~ .page-placeholder { display: none; }
-.reader-footer { flex-shrink: 0; border-top: 1px solid var(--line); padding: 12px 0 max(14px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 8px; background: var(--bg); position: relative; z-index: 50; }
+.reader-footer { flex-shrink: 0; border-top: 1px solid var(--line); padding: 5px 0 max(5px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 3px; background: var(--bg); position: relative; z-index: 50; }
 .tools, .pagination { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .button { border: 1px solid var(--line); background: transparent; color: var(--ink); min-height: 44px; padding: 10px 15px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; transition: background .16s, border-color .16s; }
 .button:hover:enabled { background: #e8ece2; border-color: #c3cebf; }
@@ -52,10 +58,9 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .password-dialog input { width: 100%; border: 1px solid #bccaba; border-radius: 7px; padding: 12px; background: white; }
 .password-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
 @media (max-width: 740px) {
-  .reader { padding: 0 12px; }
-  .reader-footer { padding-top: 10px; padding-bottom: max(10px, env(safe-area-inset-bottom)); gap: 6px; }
+  .reader-footer { padding-top: 4px; padding-bottom: max(4px, env(safe-area-inset-bottom)); gap: 2px; }
   .tools, .pagination { gap: 10px; }
   .toast { bottom: 128px; }
 }
-@media (max-height: 420px) { .reader-footer { padding-top: 6px; padding-bottom: max(6px, env(safe-area-inset-bottom)); gap: 4px; } }
+@media (max-height: 420px) { .reader-footer { padding-top: 2px; padding-bottom: max(2px, env(safe-area-inset-bottom)); gap: 1px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }

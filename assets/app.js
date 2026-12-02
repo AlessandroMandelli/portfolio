@@ -5,11 +5,13 @@ const config = { brand: 'PORTFOLIO', title: '', pdf: './portfolio.pdf', download
 const ui = Object.fromEntries(['stage','book-mount','loading','loading-text','error','error-text','retry','download','fullscreen','previous','next','page','page-form','total','announcement','zoom-out','zoom-in','password-dialog','password','password-form','password-message','password-cancel'].map(id => [id, $(id)]));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touchReader = matchMedia('(pointer: coarse)').matches;
-let pdfjs, pdf, loadingTask, book, bookHost, generation = 0, current = 1, total = 0;
+let pdfjs, pdf, loadingTask, book, bookHost, bookSurface, generation = 0, current = 1, total = 0;
 let ratio = 1.414, slots = 2, pageWidth = 0, zoomScale = 1, ready = false, pumping = false, navigating = false;
 let desired = [], imageCache = new Map(), imageWidths = new Map(), pendingRenders = new Map();
 let activeTasks = new Set(), pinnedPages = new Set(), deferredURLs = new Set();
-let resizeTimer, lastGeometry = '', needsReflow = false, passwordReply, touchStart, toastTimer;
+let resizeTimer, lastGeometry = '', needsReflow = false, passwordReply, gesture = null, toastTimer;
+let centerFrame = 0, centerContext = null, gestureFrame = 0;
+const MIN_ZOOM = 0.5, MAX_ZOOM = 3;
 
 function toast(message) {
   $('toast').textContent = message;
@@ -24,10 +26,10 @@ function spreadForPage(number) {
 }
 function isTurning() { return !!book && book.getState() !== 'read'; }
 function setControls() {
-  const locked = !ready || navigating || isTurning();
+  const locked = !ready || navigating || isTurning() || !!gesture;
   ui.download.disabled = !ready;
-  ui['zoom-in'].disabled = locked || zoomScale >= 3;
-  ui['zoom-out'].disabled = locked || zoomScale <= 0.5;
+  ui['zoom-in'].disabled = locked || zoomScale >= MAX_ZOOM;
+  ui['zoom-out'].disabled = locked || zoomScale <= MIN_ZOOM;
   ui.page.disabled = locked;
   ui.previous.disabled = locked || current <= 1;
   ui.next.disabled = locked || Math.max(...spreadForPage(current)) >= total;
@@ -47,7 +49,7 @@ function putImage(number, url) {
   for (const img of pageElements(number)) if (img.getAttribute('src') !== url) img.src = url;
 }
 function syncImages() {
-  if (isTurning()) return;
+  if (isTurning() || gesture) return;
   for (const [number, url] of imageCache) putImage(number, url);
   for (const url of deferredURLs) URL.revokeObjectURL(url);
   deferredURLs.clear();
@@ -65,7 +67,44 @@ function makeSheet(number) {
   placeholder.className = 'page-placeholder';
   placeholder.textContent = '…';
   sheet.append(img, placeholder);
+  const links = document.createElement('div');
+  links.className = 'page-links';
+  for (const link of config.links || []) {
+    if (link.page !== number || !link.href || !Array.isArray(link.rect)) continue;
+    let url;
+    try { url = new URL(link.href); } catch { continue; }
+    if (!['https:', 'http:', 'mailto:', 'tel:'].includes(url.protocol)) continue;
+    const anchor = document.createElement('a');
+    anchor.className = 'page-link'; anchor.href = url.href; anchor.draggable = false;
+    anchor.setAttribute('aria-label', link.label); anchor.title = link.label;
+    if (['https:', 'http:'].includes(url.protocol)) { anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; }
+    const [x, y, w, h] = link.rect;
+    Object.assign(anchor.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
+    links.append(anchor);
+  }
+  sheet.append(links);
   return sheet;
+}
+function centerOffset(page) {
+  if (slots !== 2) return 0;
+  if (page === 1) return -pageWidth / 2;
+  return total % 2 === 0 && page === total ? pageWidth / 2 : 0;
+}
+function applyCenter(offset) { if (bookHost) bookHost.style.transform = `translate3d(${offset}px,0,0)`; }
+function followTurn() {
+  if (!book || !bookHost || !isTurning()) { centerFrame = 0; return; }
+  const calc = book.getFlipController().getCalculation();
+  if (calc && slots === 2) {
+    if (!centerContext) {
+      const direction = calc.getDirection() === 0 ? 1 : -1;
+      const target = direction > 0 ? (current === 1 ? 2 : current + 2) : (current === 2 ? 1 : current - 2);
+      centerContext = { from: centerOffset(current), to: centerOffset(Math.max(1, Math.min(total, target))) };
+    }
+    const progress = Math.max(0, Math.min(1, calc.getFlippingProgress() / 100));
+    const eased = progress * progress * (3 - 2 * progress);
+    applyCenter(centerContext.from + (centerContext.to - centerContext.from) * eased);
+  }
+  centerFrame = requestAnimationFrame(followTurn);
 }
 function targetWidth(number) {
   return spreadForPage(current).includes(number) ? Math.min(3000, Math.max(1500, Math.ceil(pageWidth * Math.min(devicePixelRatio || 1, 2)))) : 1500;
@@ -78,10 +117,7 @@ function updateState() {
   ui.total.textContent = `/ ${total}`;
   const last = Math.max(...spreadForPage(current));
   ui.announcement.textContent = last > current ? `Pagine ${current}–${last} di ${total}` : `Pagina ${current} di ${total}`;
-  if (bookHost) {
-    const shift = slots === 2 && current === 1 ? -pageWidth / 2 : slots === 2 && total % 2 === 0 && current === total ? pageWidth / 2 : 0;
-    bookHost.style.transform = `translateX(${shift}px)`;
-  }
+  if (!isTurning()) applyCenter(centerOffset(current));
   setControls();
   const url = new URL(location.href);
   url.hash = `pagina=${current}`;
@@ -93,27 +129,30 @@ function updateState() {
   syncImages();
   pumpImages();
 }
-function buildBook(force = false) {
+function buildBook(force = false, focus = null) {
   if (!ready || !pdf) return;
-  if (isTurning()) { needsReflow = true; return; }
-  const width = Math.max(80, ui.stage.clientWidth - 40);
-  const height = Math.max(50, ui.stage.clientHeight - 40);
-  const nextSlots = width >= 700 && total > 1 ? 2 : 1;
+  if (isTurning() || gesture) { needsReflow = true; return; }
+  const width = Math.max(80, ui.stage.clientWidth - 8);
+  const height = Math.max(50, ui.stage.clientHeight - 8);
+  const singleWidth = Math.min(width, height / ratio);
+  const spreadWidth = Math.min(width / 2, height / ratio);
+  const nextSlots = !touchReader && width >= 900 && total > 1 && 2 * spreadWidth ** 2 > singleWidth ** 2 * 1.05 ? 2 : 1;
   const pw = Math.max(25, Math.floor(Math.min(width / nextSlots, height / ratio) * zoomScale));
   const ph = Math.round(pw * ratio);
   const geometry = `${pw}/${ph}/${nextSlots}`;
   if (!force && lastGeometry === geometry) return;
   slots = nextSlots; pageWidth = pw; lastGeometry = geometry; needsReflow = false;
-  const mountWidth = Math.max(ui.stage.clientWidth, pw * slots + 40);
-  const mountHeight = Math.max(ui.stage.clientHeight, ph + 40);
+  const mountWidth = Math.max(ui.stage.clientWidth, pw * slots + 8);
+  const mountHeight = Math.max(ui.stage.clientHeight, ph + 8);
   ui['book-mount'].style.width = `${mountWidth}px`;
   ui['book-mount'].style.height = `${mountHeight}px`;
   if (!bookHost) {
     bookHost = document.createElement('div');
     bookHost.className = 'book';
-    ui['book-mount'].append(bookHost);
+    bookSurface = document.createElement('div'); bookSurface.className = 'book-surface';
+    bookSurface.append(bookHost); ui['book-mount'].append(bookSurface);
   }
-  bookHost.classList.add('reflow');
+  Object.assign(bookSurface.style, { width: `${pw * slots}px`, height: `${ph}px` });
   Object.assign(bookHost.style, { width: `${pw * slots}px`, height: `${ph}px`, minWidth: `${pw}px`, minHeight: `${ph}px` });
   if (total === 1) {
     bookHost.classList.add('single');
@@ -129,10 +168,10 @@ function buildBook(force = false) {
     book = new St.PageFlip(bookHost, {
       width: pw, height: ph, size: 'fixed', autoSize: false,
       usePortrait: true, showCover: true, startPage: Math.max(0, current - 1),
-      maxShadowOpacity: 0.22, drawShadow: true,
-      flippingTime: reducedMotion ? 1 : 650,
+      maxShadowOpacity: 0, drawShadow: false,
+      flippingTime: reducedMotion ? 1 : 700,
       mobileScrollSupport: false, swipeDistance: 28, useMouseEvents: !touchReader,
-      showPageCorners: !reducedMotion, disableFlipByClick: false
+      showPageCorners: false, disableFlipByClick: false
     });
     book.on('flip', updateState);
     book.on('init', updateState);
@@ -142,20 +181,31 @@ function buildBook(force = false) {
       // Read the state after the callback returns, including when unlocking UI.
       queueMicrotask(() => {
         if (!ready || !book) return;
+        bookHost.classList.toggle('is-turning', isTurning());
         if (event.data === 'read') {
+          cancelAnimationFrame(centerFrame); centerFrame = 0; centerContext = null;
+          applyCenter(centerOffset(current));
           navigating = false; pinnedPages.clear(); syncImages();
           if (needsReflow) buildBook(true);
           pumpImages();
+        } else if (!centerFrame && !reducedMotion) {
+          centerFrame = requestAnimationFrame(followTurn);
         }
         setControls();
       });
     });
     book.loadFromHTML(Array.from({ length: total }, (_, i) => makeSheet(i + 1)));
+    // Keep the cover flexible like the inner pages: no rigid-card rotation.
+    for (let i = 0; i < total; i++) book.getPage(i).setDensity('soft');
     updateState();
   }
   ui.stage.scrollLeft = Math.max(0, (mountWidth - ui.stage.clientWidth) / 2);
   ui.stage.scrollTop = Math.max(0, (mountHeight - ui.stage.clientHeight) / 2);
-  requestAnimationFrame(() => bookHost?.classList.remove('reflow'));
+  if (focus) {
+    const rect = bookSurface.getBoundingClientRect();
+    ui.stage.scrollLeft += rect.left + focus.x * rect.width - focus.clientX;
+    ui.stage.scrollTop += rect.top + focus.y * rect.height - focus.clientY;
+  }
 }
 async function raster(number, width, token) {
   const page = await pdf.getPage(number);
@@ -205,11 +255,11 @@ function evictImages() {
   }
 }
 async function pumpImages() {
-  if (pumping || !ready || isTurning()) return;
+  if (pumping || !ready || isTurning() || navigating || gesture) return;
   pumping = true;
   const token = generation;
   try {
-    while (token === generation && ready && !isTurning()) {
+    while (token === generation && ready && !isTurning() && !navigating && !gesture) {
       const number = desired.find(n => !imageCache.has(n) || imageWidths.get(n) < targetWidth(n));
       if (!number) break;
       await ensurePage(number, targetWidth(number), token);
@@ -226,11 +276,13 @@ async function pumpImages() {
 }
 async function loadDocument(initialPage = 1) {
   const token = ++generation;
-  ready = false; navigating = false; zoomScale = 1; setControls();
+  ready = false; navigating = false; gesture = null; zoomScale = 1; setControls();
+  cancelAnimationFrame(centerFrame); centerFrame = 0; centerContext = null;
+  cancelAnimationFrame(gestureFrame); gestureFrame = 0; ui.stage.classList.remove('is-gesturing');
   ui['password-dialog'].close(); passwordReply = null;
   for (const task of activeTasks) task.cancel();
   if (book) { book.destroy(); book = null; }
-  bookHost = null; ui['book-mount'].replaceChildren();
+  bookHost = null; bookSurface = null; ui['book-mount'].replaceChildren();
   ui['book-mount'].style.width = ''; ui['book-mount'].style.height = '';
   for (const url of [...imageCache.values(), ...deferredURLs]) URL.revokeObjectURL(url);
   imageCache.clear(); imageWidths.clear(); pendingRenders.clear(); deferredURLs.clear(); pinnedPages.clear(); desired = [];
@@ -282,12 +334,14 @@ async function loadDocument(initialPage = 1) {
   }
 }
 async function goTo(number, animated = true) {
-  if (!ready || !book || navigating || isTurning()) return;
+  if (!ready || !book || navigating || isTurning() || gesture) return;
   number = Math.max(1, Math.min(total, Math.trunc(Number(number)) || 1));
   const engine = book, token = generation;
   navigating = true; pinnedPages = new Set(spreadForPage(number)); setControls();
   try {
     await Promise.all([...pinnedPages].map(n => ensurePage(n, targetWidth(n), token)));
+    // Let in-flight PDF rendering finish before starting the visible animation.
+    await Promise.allSettled([...pendingRenders.values()]);
     if (engine !== book || token !== generation) return;
     syncImages();
     if (animated && !reducedMotion) engine.flip(number - 1, 'bottom');
@@ -301,9 +355,12 @@ async function goTo(number, animated = true) {
 function previous() { if (!ui.previous.disabled) goTo(current === 2 && slots === 2 ? 1 : current - slots); }
 function next() { if (!ui.next.disabled) goTo(current === 1 && slots === 2 ? 2 : current + slots); }
 function zoomBy(delta) {
-  if (!ready || navigating || isTurning()) return;
-  zoomScale = Math.max(0.5, Math.min(3, zoomScale + delta));
-  buildBook(true);
+  if (!ready || navigating || isTurning() || gesture) return;
+  const stageRect = ui.stage.getBoundingClientRect(), rect = bookSurface.getBoundingClientRect();
+  const clientX = stageRect.left + ui.stage.clientWidth / 2, clientY = stageRect.top + ui.stage.clientHeight / 2;
+  const focus = { x: (clientX - rect.left) / rect.width, y: (clientY - rect.top) / rect.height, clientX, clientY };
+  zoomScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomScale + delta));
+  buildBook(true, focus);
   ui.announcement.textContent = `Zoom ${Math.round(zoomScale * 100)} per cento`;
 }
 ui.retry.addEventListener('click', () => loadDocument());
@@ -330,30 +387,109 @@ document.addEventListener('fullscreenchange', () => {
   ui.fullscreen.setAttribute('aria-label', label); ui.fullscreen.title = label;
   ui.fullscreen.setAttribute('aria-pressed', document.fullscreenElement ? 'true' : 'false');
 });
+function midpoint(touches) {
+  return { x: (touches[0].clientX + touches[1].clientX) / 2, y: (touches[0].clientY + touches[1].clientY) / 2 };
+}
+function distance(touches) {
+  return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+}
+function beginPinch(touches) {
+  const mid = midpoint(touches), rect = bookSurface.getBoundingClientRect();
+  gesture = {
+    type: 'pinch', distance: Math.max(1, distance(touches)), startScale: zoomScale, scale: zoomScale,
+    rect, x: (mid.x - rect.left) / rect.width, y: (mid.y - rect.top) / rect.height, mid
+  };
+  ui.stage.classList.add('is-gesturing');
+  bookSurface.style.willChange = 'transform';
+  setControls();
+}
+function previewPinch() {
+  gestureFrame = 0;
+  if (gesture?.type !== 'pinch' || !bookSurface) return;
+  const g = gesture, relative = g.scale / g.startScale;
+  const x = g.mid.x - g.rect.left - g.x * g.rect.width * relative;
+  const y = g.mid.y - g.rect.top - g.y * g.rect.height * relative;
+  bookSurface.style.transform = `translate3d(${x}px,${y}px,0) scale(${relative})`;
+}
+function finishPinch() {
+  if (gesture?.type !== 'pinch') return;
+  const g = gesture;
+  cancelAnimationFrame(gestureFrame); gestureFrame = 0; gesture = null;
+  bookSurface.style.transform = ''; bookSurface.style.willChange = '';
+  ui.stage.classList.remove('is-gesturing');
+  zoomScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, g.scale));
+  buildBook(true, { x: g.x, y: g.y, clientX: g.mid.x, clientY: g.mid.y });
+  ui.announcement.textContent = `Zoom ${Math.round(zoomScale * 100)} per cento`;
+}
+function startOneFinger(touch, target, suppressTap = false) {
+  gesture = {
+    type: zoomScale > 1.01 ? 'pan' : 'swipe', x: touch.clientX, y: touch.clientY,
+    scrollLeft: ui.stage.scrollLeft, scrollTop: ui.stage.scrollTop,
+    time: performance.now(), moved: false, target, suppressTap
+  };
+}
 ui.stage.addEventListener('touchstart', event => {
-  touchStart = null;
-  if (!touchReader || !ready || !book || zoomScale > 1 || event.touches.length !== 1) return;
-  const touch = event.touches[0]; touchStart = { x: touch.clientX, y: touch.clientY, time: performance.now(), token: generation };
-}, { passive: true });
-ui.stage.addEventListener('touchmove', event => {
-  if (!touchStart || event.touches.length !== 1) { touchStart = null; return; }
-  const dx = event.touches[0].clientX - touchStart.x, dy = event.touches[0].clientY - touchStart.y;
-  if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10 && event.cancelable) event.preventDefault();
-}, { passive: false });
-ui.stage.addEventListener('touchend', event => {
-  const start = touchStart; touchStart = null;
-  if (!start || start.token !== generation || !ready || !book || !event.changedTouches.length || event.touches.length) return;
-  const touch = event.changedTouches[0], dx = touch.clientX - start.x, dy = touch.clientY - start.y;
-  const duration = performance.now() - start.time;
-  if (duration > 1800 || isTurning()) return;
-  if (Math.abs(dx) > Math.max(35, pageWidth * 0.12) && Math.abs(dy) < Math.abs(dx) * 0.7) {
-    if (event.cancelable) event.preventDefault(); dx < 0 ? next() : previous();
-  } else if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && duration < 500) {
-    const rect = bookHost.getBoundingClientRect();
-    if (event.cancelable) event.preventDefault(); touch.clientX < rect.left + rect.width * 0.35 ? previous() : next();
+  if (!ready || !book || navigating || isTurning()) { gesture = null; return; }
+  if (event.touches.length >= 2) {
+    if (event.cancelable) event.preventDefault();
+    if (gesture?.type !== 'pinch') beginPinch(event.touches);
+  } else if (event.touches.length === 1) {
+    startOneFinger(event.touches[0], event.target);
   }
 }, { passive: false });
-ui.stage.addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
+ui.stage.addEventListener('touchmove', event => {
+  if (!gesture || !ready || isTurning()) return;
+  if (event.touches.length >= 2) {
+    if (event.cancelable) event.preventDefault();
+    if (gesture.type !== 'pinch') beginPinch(event.touches);
+    gesture.scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, gesture.startScale * distance(event.touches) / gesture.distance));
+    gesture.mid = midpoint(event.touches);
+    if (!gestureFrame) gestureFrame = requestAnimationFrame(previewPinch);
+  } else if (event.touches.length === 1 && gesture.type !== 'pinch') {
+    const dx = event.touches[0].clientX - gesture.x, dy = event.touches[0].clientY - gesture.y;
+    if (Math.hypot(dx, dy) > 5) gesture.moved = true;
+    if (gesture.type === 'pan') {
+      if (event.cancelable) event.preventDefault();
+      ui.stage.scrollLeft = gesture.scrollLeft - dx;
+      ui.stage.scrollTop = gesture.scrollTop - dy;
+    } else if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10 && event.cancelable) event.preventDefault();
+  }
+}, { passive: false });
+ui.stage.addEventListener('touchend', event => {
+  if (!gesture) return;
+  if (gesture.type === 'pinch') {
+    if (event.cancelable) event.preventDefault();
+    finishPinch();
+    if (event.touches.length === 1) startOneFinger(event.touches[0], event.target, true);
+    else { gesture = null; syncImages(); pumpImages(); setControls(); }
+    return;
+  }
+  if (event.touches.length) return;
+  const g = gesture; gesture = null;
+  if (!event.changedTouches.length || !ready || isTurning()) { setControls(); return; }
+  const touch = event.changedTouches[0], dx = touch.clientX - g.x, dy = touch.clientY - g.y;
+  const linked = g.target?.closest?.('a.page-link');
+  if (g.type === 'pan' || g.suppressTap) {
+    if ((g.moved || g.suppressTap) && event.cancelable) event.preventDefault();
+  } else if (performance.now() - g.time < 1800) {
+    if (Math.abs(dx) > Math.max(35, pageWidth * 0.12) && Math.abs(dy) < Math.abs(dx) * 0.7) {
+      if (event.cancelable) event.preventDefault(); dx < 0 ? next() : previous();
+    } else if (!linked && Math.abs(dx) < 10 && Math.abs(dy) < 10 && performance.now() - g.time < 500) {
+      const rect = bookHost.getBoundingClientRect();
+      if (event.cancelable) event.preventDefault(); touch.clientX < rect.left + rect.width * 0.35 ? previous() : next();
+    }
+  }
+  if (needsReflow) buildBook(true);
+  syncImages(); pumpImages(); setControls();
+}, { passive: false });
+ui.stage.addEventListener('touchcancel', () => {
+  cancelAnimationFrame(gestureFrame); gestureFrame = 0; gesture = null;
+  if (bookSurface) { bookSurface.style.transform = ''; bookSurface.style.willChange = ''; }
+  ui.stage.classList.remove('is-gesturing');
+  if (needsReflow) buildBook(true);
+  syncImages(); pumpImages(); setControls();
+}, { passive: true });
+
 ui['password-form'].addEventListener('submit', event => {
   event.preventDefault(); const reply = passwordReply; passwordReply = null;
   ui['password-dialog'].close(); reply?.(ui.password.value); ui.password.value = '';
