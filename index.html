@@ -7,14 +7,16 @@
   <meta name="description" content="Il portfolio di Maria Giovanna Di Bitonto, da sfogliare online.">
   <title>Maria Giovanna Di Bitonto · Portfolio</title>
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./assets/style.css?v=5">
-  <script src="./config.js?v=5"></script>
+  <link rel="stylesheet" href="./assets/style.css?v=6">
+  <script src="./config.js?v=6"></script>
   <script src="./vendor/page-flip.browser.js" defer></script>
-  <script type="module" src="./assets/app.js?v=5"></script>
+  <script type="module" src="./assets/app.js?v=6"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 5c-3-2-6-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1Zm0 0v15"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9"/></symbol>
+    <symbol id="i-contents" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="3" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="3" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="3" cy="18" r="1.3" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol>
     <symbol id="i-full" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/></symbol>
     <symbol id="i-left" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></symbol>
@@ -24,7 +26,9 @@
   </defs></svg>
   <main class="reader" aria-label="Portfolio sfogliabile">
     <div class="reader-tools">
-      <nav class="tools" aria-label="Zoom e documento">
+      <nav class="tools" aria-label="Comandi del lettore">
+        <button id="home" class="button icon-only" disabled title="Prima pagina" aria-label="Prima pagina"><svg aria-hidden="true"><use href="#i-home"/></svg></button>
+        <button id="contents" class="button icon-only" disabled title="Indice — pagina 2" aria-label="Indice — pagina 2"><svg aria-hidden="true"><use href="#i-contents"/></svg></button>
         <button id="zoom-in" class="button icon-only" disabled title="Ingrandisci" aria-label="Ingrandisci"><svg aria-hidden="true"><use href="#i-zoom-in"/></svg></button>
         <button id="zoom-out" class="button icon-only" disabled title="Riduci" aria-label="Riduci"><svg aria-hidden="true"><use href="#i-zoom-out"/></svg></button>
         <button id="fullscreen" class="button icon-only" title="Schermo intero" aria-label="Schermo intero" aria-pressed="false"><svg aria-hidden="true"><use href="#i-full"/></svg></button>
